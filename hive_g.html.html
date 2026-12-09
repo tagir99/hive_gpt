@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Hive (Улей) - Настольная игра</title>
+	<style>
+		:root {
+			--bg-color: #2c3e50;
+			--panel-bg: #1a252f;
+			--text-color: #ecf0f1;
+			--white-piece: #fdfbf7;
+			--black-piece: #222222;
+			--highlight-move: rgba(46, 204, 113, 0.6);
+			--highlight-ability: rgba(155, 89, 182, 0.7);
+			--highlight-selected: #f1c40f;
+		}
+
+		* {
+			box-sizing: border-box;
+			margin: 0;
+			padding: 0;
+			user-select: none;
+		}
+
+		body {
+			font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+			background-color: var(--bg-color);
+			color: var(--text-color);
+			overflow: hidden;
+			display: flex;
+			height: 100vh;
+			width: 100vw;
+		}
+
+		/* Боковые панели (Руки игроков) */
+		.sidebar {
+			width: 220px;
+			background-color: var(--panel-bg);
+			padding: 15px;
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			z-index: 10;
+			box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+			overflow-y: auto;
+		}
+
+		.player-title {
+			font-size: 1.2rem;
+			font-weight: bold;
+			text-align: center;
+			padding-bottom: 10px;
+			border-bottom: 2px solid #34495e;
+		}
+
+		.active-turn {
+			color: #f1c40f;
+			text-shadow: 0 0 8px rgba(241, 196, 15, 0.5);
+		}
+
+		.piece-card {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 8px 12px;
+			border-radius: 8px;
+			cursor: pointer;
+			transition: transform 0.1s, background 0.2s;
+			background: #2c3e50;
+			border: 2px solid transparent;
+		}
+
+		.piece-card:hover {
+			background: #34495e;
+		}
+
+		.piece-card.selected {
+			border-color: var(--highlight-selected);
+			background: #3e5871;
+		}
+
+		.piece-card.disabled {
+			opacity: 0.3;
+			pointer-events: none;
+		}
+
+		.piece-icon {
+			width: 36px;
+			height: 36px;
+			border-radius: 50%;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 20px;
+			font-weight: bold;
+			box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+		}
+
+		.white-icon {
+			background: var(--white-piece);
+			color: #000;
+			border: 2px solid #ccc;
+		}
+
+		.black-icon {
+			background: var(--black-piece);
+			color: #fff;
+			border: 2px solid #555;
+		}
+
+		.piece-info {
+			flex-grow: 1;
+			margin-left: 10px;
+		}
+
+		.piece-name {
+			font-size: 0.9rem;
+			font-weight: 600;
+		}
+
+		.piece-count {
+			font-size: 1.1rem;
+			font-weight: bold;
+		}
+
+		/* Центральная область и Канвас */
+		#main-area {
+			flex-grow: 1;
+			position: relative;
+			display: flex;
+			flex-direction: column;
+		}
+
+		#top-bar {
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			padding: 15px;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			pointer-events: none;
+			z-index: 5;
+		}
+
+		.status-box {
+			background: rgba(26, 37, 47, 0.9);
+			padding: 10px 20px;
+			border-radius: 20px;
+			font-size: 1.1rem;
+			pointer-events: auto;
+			box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+			border: 1px solid #34495e;
+		}
+
+		.btn {
+			background: #e67e22;
+			color: white;
+			border: none;
+			padding: 10px 20px;
+			border-radius: 8px;
+			font-size: 1rem;
+			cursor: pointer;
+			pointer-events: auto;
+			font-weight: bold;
+			transition: background 0.2s;
+			box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+		}
+
+		.btn:hover {
+			background: #d35400;
+		}
+
+		.btn-purple {
+			background: #8e44ad;
+		}
+
+		.btn-purple:hover {
+			background: #9b59b6;
+		}
+
+		canvas {
+			width: 100%;
+			height: 100%;
+			cursor: grab;
+		}
+
+		canvas:active {
+			cursor: grabbing;
+		}
+
+		/* Модальные окна */
+		.modal-overlay {
+			position: fixed;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			background: rgba(0, 0, 0, 0.8);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			z-index: 100;
+		}
+
+		.modal {
+			background: var(--panel-bg);
+			padding: 30px;
+			border-radius: 15px;
+			width: 450px;
+			max-width: 90%;
+			text-align: center;
+			box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+			border: 1px solid #34495e;
+		}
+
+		.modal h1 {
+			margin-bottom: 20px;
+			color: #f1c40f;
+			font-size: 2.2rem;
+		}
+
+		.modal h2 {
+			margin-bottom: 15px;
+			color: #ecf0f1;
+		}
+
+		.form-group {
+			margin-bottom: 20px;
+			text-align: left;
+		}
+
+		.form-group label {
+			display: block;
+			margin-bottom: 8px;
+			font-weight: bold;
+			color: #bdc3c7;
+		}
+
+		select {
+			width: 100%;
+			padding: 12px;
+			border-radius: 8px;
+			border: 1px solid #34495e;
+			background: #2c3e50;
+			color: white;
+			font-size: 1rem;
+			outline: none;
+		}
+
+		.rules-hint {
+			font-size: 0.85rem;
+			color: #95a5a6;
+			margin-top: 15px;
+			text-align: left;
+			line-height: 1.4;
+			background: #22303c;
+			padding: 10px;
+			border-radius: 8px;
+		}
+
+		#ability-panel {
+			position: absolute;
+			bottom: 20px;
+			left: 50%;
+			transform: translateX(-50%);
+			display: none;
+			gap: 10px;
+			z-index: 10;
+		}
+
+		.hidden {
+			display: none !important;
+		}
+	</style>
+</head>
+
+<body>
+
+	<!-- Панель Белых -->
+	<div class="sidebar" id="white-sidebar">
+		<div class="player-title" id="white-title">Белые</div>
+		<div id="white-hand"></div>
+	</div>
+
+	<!-- Игровое поле -->
+	<div id="main-area">
+		<div id="top-bar">
+			<button class="btn" onclick="showMenu()">Меню</button>
+			<div class="status-box" id="status-text">Ход Белых</div>
+			<button class="btn" onclick="resetCamera()">Центр</button>
+		</div>
+
+		<canvas id="board"></canvas>
+
+		<div id="ability-panel">
+			<button class="btn btn-purple" id="pillbug-btn" onclick="togglePillbugMode()">Способность Мокрицы</button>
+		</div>
+	</div>
+
+	<!-- Панель Черных -->
+	<div class="sidebar" id="black-sidebar">
+		<div class="player-title" id="black-title">Черные</div>
+		<div id="black-hand"></div>
+	</div>
+
+	<!-- Главное меню -->
+	<div class="modal-overlay" id="menu-modal">
+		<div class="modal">
+			<h1>🐝 HIVE (Улей)</h1>
+
+			<div class="form-group">
+				<label>Версия игры:</label>
+				<select id="version-select">
+					<option value="1">Version 1: Базовая игра</option>
+					<option value="2">Version 2: + Москит и Божья коровка</option>
+					<option value="3" selected>Version 3: + Мокрица (Полная)</option>
+				</select>
+			</div>
+
+			<div class="form-group">
+				<label>Режим игры:</label>
+				<select id="mode-select">
+					<option value="pvp">На двоих (за одним ПК)</option>
+					<option value="bot_black">Против Бота (Вы за Белых)</option>
+					<option value="bot_white">Против Бота (Вы за Черных)</option>
+				</select>
+			</div>
+
+			<button class="btn" style="width: 100%; font-size: 1.2rem; padding: 15px;" onclick="startGame()">Начать
+				игру</button>
+
+			<div class="rules-hint">
+				<b>Цель:</b> Полностью окружить Королеву противника (6 фишек вокруг).<br>
+				<b>Правила:</b> Королеву нужно выставить до 4-го хода. Новые фишки ставятся только к своему цвету (кроме 1-го
+				хода). Нельзя разрывать единый улей.<br>
+				<b>Управление:</b> Клик — выбор/ход. Зажать ЛКМ — двигать поле. Колесико — зум.
+			</div>
+		</div>
+	</div>
+
+	<!-- Окно конца игры -->
+	<div class="modal-overlay hidden" id="gameover-modal">
+		<div class="modal">
+			<h2 id="winner-text">Белые победили!</h2>
+			<p style="margin-bottom: 20px; color: #bdc3c7;">Королева полностью окружена.</p>
+			<button class="btn" onclick="showMenu()">В главное меню</button>
+		</div>
+	</div>
+
+	<script>
+		/**
+		 * КОНСТАНТЫ И НАСТРОЙКИ ФИГУР
+		 */
+		const PIECES = {
+			Q: { name: 'Королева', icon: '🐝', color: '#f1c40f', count: 1 },
+			B: { name: 'Жук', icon: '🪲', color: '#9b59b6', count: 2 },
+			G: { name: 'Кузнечик', icon: '🦗', color: '#2ecc71', count: 3 },
+			S: { name: 'Паук', icon: '🕷️', color: '#d35400', count: 2 },
+			A: { name: 'Муравей', icon: '🐜', color: '#3498db', count: 3 },
+			// Version 2
+			M: { name: 'Москит', icon: '🦟', color: '#95a5a6', count: 1, v: 2 },
+			L: { name: 'Божья коровка', icon: '🐞', color: '#e74c3c', count: 1, v: 2 },
+			// Version 3
+			P: { name: 'Мокрица', icon: '🐛', color: '#1abc9c', count: 1, v: 3 }
+		}
+
+		// Осевые направления гексагональной сетки (Pointy-topped)
+		const DIRS = [
+			{ q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 },
+			{ q: -1, r: 0 }, { q: -1, r: 1 }, { q: 0, r: 1 }
+		]
+
+		/**
+		 * СОСТОЯНИЕ ИГРЫ
+		 */
+		let state = {
+			version: 3,
+			mode: 'pvp', // 'pvp', 'bot_black', 'bot_white'
+			board: new Map(), // ключ "q,r", значение массив объектов [{color, type}]
+			hands: { white: {}, black: {} },
+			turn: 'white',
+			turnNumber: { white: 1, black: 1 },
+			queenPlaced: { white: false, black: false },
+			lastMovedPiece: null, // ссылка на конкретный объект фишки (правило оглушения для Мокрицы)
+			gameOver: false,
+
+			// UI состояние
+			selectedHandPiece: null, // тип фишки 'Q', 'A' и т.д.
+			selectedBoardHex: null, // {q, r}
+			validMoves: [], // массив {q, r}
+
+			// Состояние способности Мокрицы
+			pillbugMode: false,
+			pillbugSource: null, // {q, r} самой мокрицы
+			pillbugTarget: null, // {q, r} кого тащим
+			validPillbugTargets: [], // кого можно схватить
+			validPillbugDrops: [] // куда можно бросить
+		}
+
+		/**
+		 * КАМЕРА И КАНВАС
+		 */
+		const canvas = document.getElementById('board')
+		const ctx = canvas.getContext('2d')
+		let cam = { x: 0, y: 0, zoom: 1, hexSize: 38 }
+		let isDragging = false, dragStart = { x: 0, y: 0 }, hasDragged = false
+
+		function resizeCanvas() {
+			canvas.width = canvas.parentElement.clientWidth
+			canvas.height = canvas.parentElement.clientHeight
+			if (cam.x === 0 && cam.y === 0) resetCamera()
+			draw()
+		}
+		window.addEventListener('resize', resizeCanvas)
+
+		function resetCamera() {
+			cam.x = canvas.width / 2
+			cam.y = canvas.height / 2
+			cam.zoom = 1
+			draw()
+		}
+
+		/**
+		 * ГЕОМЕТРИЯ ГЕКСОВ (Pointy-topped)
+		 */
+		const key = (q, r) => `${q},${r}`
+		const parseKey = (k) => { const [q, r] = k.split(',').map(Number); return { q, r } }
+
+		function hexToPixel(q, r) {
+			const size = cam.hexSize * cam.zoom
+			const x = size * Math.sqrt(3) * (q + r / 2)
+			const y = size * (3 / 2) * r
+			return { x: cam.x + x, y: cam.y + y }
+		}
+
+		function pixelToHex(px, py) {
+			const size = cam.hexSize * cam.zoom
+			const x = (px - cam.x) / size
+			const y = (py - cam.y) / size
+			const q = (Math.sqrt(3) / 3 * x - 1 / 3 * y)
+			const r = (2 / 3 * y)
+			return hexRound(q, r)
+		}
+
+		function hexRound(q, r) {
+			let s = -q - r
+			let rq = Math.round(q), rr = Math.round(r), rs = Math.round(s)
+			const qDiff = Math.abs(rq - q), rDiff = Math.abs(rr - r), sDiff = Math.abs(rs - s)
+			if (qDiff > rDiff && qDiff > sDiff) rq = -rr - rs
+			else if (rDiff > sDiff) rr = -rq - rs
+			return { q: rq, r: rr }
+		}
+
+		function getNeighbors(q, r) {
+			return DIRS.map(d => ({ q: q + d.q, r: r + d.r }))
+		}
+
+		/**
+		 * ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ДОСКИ
+		 */
+		function getStack(q, r) {
+			return state.board.get(key(q, r)) || []
+		}
+
+		function getTopPiece(q, r) {
+			const stack = getStack(q, r)
+			return stack.length > 0 ? stack[stack.length - 1] : null
+		}
+
+		function getHeight(q, r) {
+			return getStack(q, r).length
+		}
+
+		function isOccupied(q, r) {
+			return getHeight(q, r) > 0
+		}
+
+		/**
+		 * ПРАВИЛА УЛЬЯ: ЕДИНЫЙ УЛЕЙ И СВОБОДА ДВИЖЕНИЯ
+		 */
+
+		// Проверка целостности улья (BFS), если убрать верхнюю фишку с (ignoreQ, ignoreR)
+		function isHiveConnectedAfterRemoval(ignoreQ, ignoreR) {
+			const ignoreK = key(ignoreQ, ignoreR)
+			// Если в стопке больше 1 фишки (жук сверху), снятие верхней не оголяет гекс!
+			if (getHeight(ignoreQ, ignoreR) > 1) return true
+
+			const remainingKeys = []
+			for (let [k, stack] of state.board.entries()) {
+				if (stack.length > 0 && k !== ignoreK) remainingKeys.push(k)
+			}
+			if (remainingKeys.length <= 1) return true
+
+			const visited = new Set([remainingKeys[0]])
+			const queue = [parseKey(remainingKeys[0])]
+
+			while (queue.length > 0) {
+				const curr = queue.shift()
+				for (let n of getNeighbors(curr.q, curr.r)) {
+					const nk = key(n.q, n.r)
+					if (nk !== ignoreK && isOccupied(n.q, n.r) && !visited.has(nk)) {
+						visited.add(nk)
+						queue.push(n)
+					}
+				}
+			}
+			return visited.size === remainingKeys.length
+		}
+
+		// Правило "Свободы движения" (Протискивание между фишками)
+		// level: 0 для земли, >=1 для движения по крыше улья
+		function canSlide(fromQ, fromR, toQ, toR, level, ignoreStartPiece = true) {
+			const dq = toQ - fromQ, dr = toR - fromR
+			const dirIdx = DIRS.findIndex(d => d.q === dq && d.r === dr)
+			if (dirIdx === -1) return false
+
+			const leftDir = DIRS[(dirIdx + 5) % 6]
+			const rightDir = DIRS[(dirIdx + 1) % 6]
+
+			const leftQ = fromQ + leftDir.q, leftR = fromR + leftDir.r
+			const rightQ = fromQ + rightDir.q, rightR = fromR + rightDir.r
+
+			const hLeft = getHeight(leftQ, leftR)
+			const hRight = getHeight(rightQ, rightR)
+
+			if (level === 0) {
+				// На земле: протиснуться нельзя, если ОБА фланга заняты.
+				// И при скольжении по земле мы должны постоянно касаться хотя бы одного из флангов (правило постоянного контакта)!
+				if (hLeft > 0 && hRight > 0) return false
+				if (hLeft === 0 && hRight === 0) return false
+				return true
+			} else {
+				// На уровне жука / божьей коровки / переброса мокрицей
+				const hFrom = getHeight(fromQ, fromR) - (ignoreStartPiece ? 1 : 0)
+				const hTo = getHeight(toQ, toR)
+				const maxBase = Math.max(hFrom, hTo)
+				// Блокируется, только если обе боковые башни СТРОГО выше уровня скольжения
+				if (hLeft > maxBase && hRight > maxBase) return false
+				return true
+			}
+		}
+
+		/**
+		 * ГЕНЕРАЦИЯ ХОДОВ ДЛЯ ФИГУР
+		 */
+
+		// 1. Выставление новой фишки из руки
+		function getPlacementMoves(color) {
+			const totalPiecesOnBoard = Array.from(state.board.values()).reduce((sum, s) => sum + s.length, 0)
+
+			// Первый ход в игре
+			if (totalPiecesOnBoard === 0) return [{ q: 0, r: 0 }]
+			// Второй ход в игре (ставим вплотную к первой фишке врага)
+			if (totalPiecesOnBoard === 1) {
+				const firstKey = Array.from(state.board.keys())[0]
+				const first = parseKey(firstKey)
+				return getNeighbors(first.q, first.r)
+			}
+
+			// Обычное выставление: касается своих, НЕ касается чужих (смотрим по ВЕРХНИМ фишкам стопок)
+			const candidates = new Set()
+			for (let [k, stack] of state.board.entries()) {
+				if (stack.length === 0) continue
+				const top = stack[stack.length - 1]
+				if (top.color === color) {
+					const pos = parseKey(k)
+					for (let n of getNeighbors(pos.q, pos.r)) {
+						if (!isOccupied(n.q, n.r)) candidates.add(key(n.q, n.r))
+					}
+				}
+			}
+
+			const valid = []
+			for (let candK of candidates) {
+				const cand = parseKey(candK)
+				let touchesEnemy = false
+				for (let n of getNeighbors(cand.q, cand.r)) {
+					const top = getTopPiece(n.q, n.r)
+					if (top && top.color !== color) {
+						touchesEnemy = true
+						break
+					}
+				}
+				if (!touchesEnemy) valid.push(cand)
+			}
+			return valid
+		}
+
+		// Вспомогательная: шаг на 1 клетку по земле (Королева, Мокрица, Паук, Муравей)
+		function getGroundSteps(currQ, currR, originQ, originR) {
+			const steps = []
+			const originK = key(originQ, originR)
+			const originStillOccupied = getHeight(originQ, originR) > 1
+
+			for (let i = 0; i < 6; i++) {
+				const d = DIRS[i]
+				const nq = currQ + d.q, nr = currR + d.r
+				const nk = key(nq, nr)
+
+				// Клетка должна быть пуста (учитываем, что с origin мы ушли)
+				const targetOccupied = (nk === originK) ? originStillOccupied : isOccupied(nq, nr)
+				if (targetOccupied) continue
+
+				// Проверка ворот (и контакта при скольжении) с учетом ухода с origin
+				const leftDir = DIRS[(i + 5) % 6], rightDir = DIRS[(i + 1) % 6]
+				const lq = currQ + leftDir.q, lr = currR + leftDir.r
+				const rq = currQ + rightDir.q, rr = currR + rightDir.r
+
+				const lOcc = (key(lq, lr) === originK) ? originStillOccupied : isOccupied(lq, lr)
+				const rOcc = (key(rq, rr) === originK) ? originStillOccupied : isOccupied(rq, rr)
+
+				if (!lOcc && !rOcc) continue // Потеря контакта во время скольжения
+				if (lOcc && rOcc) continue   // Узкие ворота
+
+				steps.push({ q: nq, r: nr })
+			}
+			return steps
+		}
+
+		// Движения конкретных типов
+		function getQueenMoves(q, r) {
+			return getGroundSteps(q, r, q, r)
+		}
+
+		function getBeetleMoves(q, r) {
+			const moves = []
+			const currentHeight = getHeight(q, r)
+			const isOnTop = currentHeight > 1
+
+			for (let i = 0; i < 6; i++) {
+				const d = DIRS[i]
+				const nq = q + d.q, nr = r + d.r
+				const targetHeight = getHeight(nq, nr)
+
+				if (!isOnTop && targetHeight === 0) {
+					// Обычный шаг по земле
+					const ground = getQueenMoves(q, r)
+					if (ground.some(m => m.q === nq && m.r === nr)) moves.push({ q: nq, r: nr })
+				} else {
+					// Залезание, перелезание или слезание (уровень >= 1)
+					if (canSlide(q, r, nq, nr, 1, true)) {
+						// Если слезает на землю, важно убедиться, что он не отрывается от улья (если он был единственным соседом - уже проверено связностью, но проверим контакт)
+						moves.push({ q: nq, r: nr })
+					}
+				}
+			}
+			return moves
+		}
+
+		function getGrasshopperMoves(q, r) {
+			const moves = []
+			for (let d of DIRS) {
+				let cq = q + d.q, cr = r + d.r
+				if (!isOccupied(cq, cr)) continue // Должен перепрыгнуть хотя бы одну фишку
+				while (isOccupied(cq, cr)) {
+					cq += d.q
+					cr += d.r
+				}
+				moves.push({ q: cq, r: cr })
+			}
+			return moves
+		}
+
+		function getSpiderMoves(q, r) {
+			const results = new Set()
+			function dfs(cq, cr, depth, visited) {
+				if (depth === 3) {
+					results.add(key(cq, cr))
+					return
+				}
+				for (let next of getGroundSteps(cq, cr, q, r)) {
+					const nk = key(next.q, next.r)
+					if (!visited.has(nk)) {
+						visited.add(nk)
+						dfs(next.q, next.r, depth + 1, visited)
+						visited.delete(nk)
+					}
+				}
+			}
+			dfs(q, r, 0, new Set([key(q, r)]))
+			return Array.from(results).map(parseKey)
+		}
+
+		function getAntMoves(q, r) {
+			const visited = new Set([key(q, r)])
+			const queue = [{ q, r }]
+			const results = []
+
+			while (queue.length > 0) {
+				const curr = queue.shift()
+				for (let next of getGroundSteps(curr.q, curr.r, q, r)) {
+					const nk = key(next.q, next.r)
+					if (!visited.has(nk)) {
+						visited.add(nk)
+						results.push(next)
+						queue.push(next)
+					}
+				}
+			}
+			return results
+		}
+
+		function getLadybugMoves(q, r) {
+			// 2 шага по верху улья, 1 шаг вниз на пустую клетку
+			const results = new Set()
+
+			// Шаг 1: залезть на соседа
+			for (let n1 of getNeighbors(q, r)) {
+				if (!isOccupied(n1.q, n1.r)) continue
+				if (!canSlide(q, r, n1.q, n1.r, 1, true)) continue
+
+				// Шаг 2: перейти на другого занятого соседа (нельзя оставаться на месте, но можно вернуться над стартовой, если там остался стек)
+				for (let n2 of getNeighbors(n1.q, n1.r)) {
+					const n2Occupied = (n2.q === q && n2.r === r) ? (getHeight(q, r) > 1) : isOccupied(n2.q, n2.r)
+					if (!n2Occupied) continue
+					// При скольжении с n1 на n2 Божья коровка виртуально находится на n1 (высота n1+1)
+					const h1 = getHeight(n1.q, n1.r)
+					const h2 = (n2.q === q && n2.r === r) ? getHeight(q, r) - 1 : getHeight(n2.q, n2.r)
+
+					// Проверка ворот на крыше между n1 и n2
+					const dq = n2.q - n1.q, dr = n2.r - n1.r
+					const dirIdx = DIRS.findIndex(d => d.q === dq && d.r === dr)
+					const lDir = DIRS[(dirIdx + 5) % 6], rDir = DIRS[(dirIdx + 1) % 6]
+					const hl = ((n1.q + lDir.q === q && n1.r + lDir.r === r) ? getHeight(q, r) - 1 : getHeight(n1.q + lDir.q, n1.r + lDir.r))
+					const hr = ((n1.q + rDir.q === q && n1.r + rDir.r === r) ? getHeight(q, r) - 1 : getHeight(n1.q + rDir.q, n1.r + rDir.r))
+					const maxB = Math.max(h1, h2)
+					if (hl > maxB && hr > maxB) continue
+
+					// Шаг 3: спуститься на ПУСТУЮ клетку (не стартовую)
+					for (let n3 of getNeighbors(n2.q, n2.r)) {
+						if (n3.q === q && n3.r === r) continue
+						if (isOccupied(n3.q, n3.r)) continue
+
+						const dq3 = n3.q - n2.q, dr3 = n3.r - n2.r
+						const dirIdx3 = DIRS.findIndex(d => d.q === dq3 && d.r === dr3)
+						const lDir3 = DIRS[(dirIdx3 + 5) % 6], rDir3 = DIRS[(dirIdx3 + 1) % 6]
+						const hl3 = ((n2.q + lDir3.q === q && n2.r + lDir3.r === r) ? getHeight(q, r) - 1 : getHeight(n2.q + lDir3.q, n2.r + lDir3.r))
+						const hr3 = ((n2.q + rDir3.q === q && n2.r + rDir3.r === r) ? getHeight(q, r) - 1 : getHeight(n2.q + rDir3.q, n2.r + rDir3.r))
+
+						if (hl3 > h2 && hr3 > h2) continue
+						results.add(key(n3.q, n3.r))
+					}
+				}
+			}
+			return Array.from(results).map(parseKey)
+		}
+
+		function getPillbugMoves(q, r) {
+			// Собственное движение Мокрицы идентично Королеве (1 шаг по земле)
+			return getQueenMoves(q, r)
+		}
+
+		function getMosquitoMoves(q, r) {
+			// Если Москит наверху улья (залез как Жук), он действует ТОЛЬКО как Жук, пока не слезет
+			if (getHeight(q, r) > 1) {
+				return getBeetleMoves(q, r)
+			}
+
+			const copiedTypes = new Set()
+			for (let n of getNeighbors(q, r)) {
+				const top = getTopPiece(n.q, n.r)
+				if (top && top.type !== 'M') {
+					copiedTypes.add(top.type)
+				}
+			}
+
+			const allMoves = new Map()
+			for (let t of copiedTypes) {
+				const mList = getMovesByType(t, q, r)
+				for (let m of mList) allMoves.set(key(m.q, m.r), m)
+			}
+			return Array.from(allMoves.values())
+		}
+
+		function getMovesByType(type, q, r) {
+			switch (type) {
+				case 'Q': return getQueenMoves(q, r)
+				case 'B': return getBeetleMoves(q, r)
+				case 'G': return getGrasshopperMoves(q, r)
+				case 'S': return getSpiderMoves(q, r)
+				case 'A': return getAntMoves(q, r)
+				case 'L': return getLadybugMoves(q, r)
+				case 'P': return getPillbugMoves(q, r)
+				case 'M': return getMosquitoMoves(q, r)
+				default: return []
+			}
+		}
+
+		// Главная функция получения легальных ходов своей фишкой на доске
+		function getValidMovesForHex(q, r) {
+			const top = getTopPiece(q, r)
+			if (!top || top.color !== state.turn) return []
+
+			// Нельзя двигать фишки на доске, пока не выставлена своя Королева
+			if (!state.queenPlaced[state.turn]) return []
+
+			// Правило оглушения (Мокрица): фишка, перемещенная в прошлый ход, не может двигаться
+			if (state.lastMovedPiece === top) return []
+
+			// Правило Единого Улья
+			if (!isHiveConnectedAfterRemoval(q, r)) return []
+
+			return getMovesByType(top.type, q, r)
+		}
+
+		/**
+		 * СПОСОБНОСТЬ МОКРИЦЫ (И МОСКИТА РЯДОМ С МОКРИЦЕЙ)
+		 */
+		function canUsePillbugAbility(q, r) {
+			if (state.version < 3) return false
+			const top = getTopPiece(q, r)
+			if (!top || top.color !== state.turn) return false
+			if (!state.queenPlaced[state.turn]) return false
+			if (state.lastMovedPiece === top) return false // Оглушенная мокрица не может использовать способность
+
+			let hasAbility = false
+			if (top.type === 'P') {
+				hasAbility = true
+			} else if (top.type === 'M' && getHeight(q, r) === 1) {
+				// Москит на земле копирует способность соседней Мокрицы любого цвета!
+				for (let n of getNeighbors(q, r)) {
+					const nTop = getTopPiece(n.q, n.r)
+					if (nTop && nTop.type === 'P') { hasAbility = true; break }
+				}
+			}
+			if (!hasAbility) return false
+
+			const { targets, drops } = getPillbugTargetsAndDrops(q, r)
+			return targets.length > 0 && drops.length > 0
+		}
+
+		function getPillbugTargetsAndDrops(pq, pr) {
+			const targets = []
+			const drops = []
+
+			// Куда можно сбросить: пустые соседние клетки, куда можно протиснуться С ВЕРШИНЫ мокрицы
+			for (let n of getNeighbors(pq, pr)) {
+				if (!isOccupied(n.q, n.r)) {
+					// Спуск с мокрицы (pq, pr) на пустую (n.q, n.r)
+					if (canSlide(pq, pr, n.q, n.r, 1, false)) {
+						drops.push(n)
+					}
+				}
+			}
+
+			if (drops.length === 0) return { targets: [], drops: [] }
+
+			// Кого можно схватить: соседние фишки (любого цвета!)
+			for (let n of getNeighbors(pq, pr)) {
+				if (!isOccupied(n.q, n.r)) continue
+				// 1. Нельзя тащить стопку (высота должна быть ровно 1)
+				if (getHeight(n.q, n.r) !== 1) continue
+				const targetPiece = getTopPiece(n.q, n.r)
+				// 2. Нельзя тащить фишку, которая двигалась в прошлый ход
+				if (targetPiece === state.lastMovedPiece) continue
+				// 3. Нельзя разрывать улей снятием этой фишки
+				if (!isHiveConnectedAfterRemoval(n.q, n.r)) continue
+				// 4. Проверка ворот при подъеме с (n.q, n.r) НА мокрицу (pq, pr)
+				if (!canSlide(n.q, n.r, pq, pr, 1, true)) continue
+
+				targets.push(n)
+			}
+
+			return { targets, drops }
+		}
+
+		/**
+		 * ИНИЦИАЛИЗАЦИЯ И УПРАВЛЕНИЕ ИГРОЙ
+		 */
+		function showMenu() {
+			document.getElementById('gameover-modal').classList.add('hidden')
+			document.getElementById('menu-modal').classList.remove('hidden')
+		}
+
+		function startGame() {
+			state.version = parseInt(document.getElementById('version-select').value)
+			state.mode = document.getElementById('mode-select').value
+
+			state.board.clear()
+			state.hands = { white: {}, black: {} }
+
+			for (let [type, data] of Object.entries(PIECES)) {
+				if (data.v && data.v > state.version) continue
+				state.hands.white[type] = data.count
+				state.hands.black[type] = data.count
+			}
+
+			state.turn = 'white'
+			state.turnNumber = { white: 1, black: 1 }
+			state.queenPlaced = { white: false, black: false }
+			state.lastMovedPiece = null
+			state.gameOver = false
+			clearSelection()
+
+			document.getElementById('menu-modal').classList.add('hidden')
+			resetCamera()
+			updateUI()
+			checkTurnPassOrBot()
+		}
+
+		function clearSelection() {
+			state.selectedHandPiece = null
+			state.selectedBoardHex = null
+			state.validMoves = []
+			state.pillbugMode = false
+			state.pillbugSource = null
+			state.pillbugTarget = null
+			state.validPillbugTargets = []
+			state.validPillbugDrops = []
+			document.getElementById('ability-panel').style.display = 'none'
+		}
+
+		/**
+		 * ВЫПОЛНЕНИЕ ХОДОВ
+		 */
+		function executePlacePiece(color, type, q, r) {
+			state.hands[color][type]--
+			if (type === 'Q') state.queenPlaced[color] = true
+
+			const newPiece = { color, type }
+			const k = key(q, r)
+			if (!state.board.has(k)) state.board.set(k, [])
+			state.board.get(k).push(newPiece)
+
+			state.lastMovedPiece = newPiece
+			endTurn()
+		}
+
+		function executeMovePiece(fromQ, fromR, toQ, toR) {
+			const fromK = key(fromQ, fromR)
+			const toK = key(toQ, toR)
+			const stack = state.board.get(fromK)
+			const piece = stack.pop()
+			if (stack.length === 0) state.board.delete(fromK)
+
+			if (!state.board.has(toK)) state.board.set(toK, [])
+			state.board.get(toK).push(piece)
+
+			state.lastMovedPiece = piece // Запоминаем для правила оглушения
+			endTurn()
+		}
+
+		function endTurn() {
+			clearSelection()
+
+			// Проверка победы
+			const winner = checkWinner()
+			if (winner) {
+				state.gameOver = true
+				updateUI()
+				draw()
+				setTimeout(() => {
+					const title = document.getElementById('winner-text')
+					if (winner === 'draw') title.innerText = 'Ничья! Обе Королевы окружены!'
+					else if (winner === 'white') title.innerText = '🏆 Белые победили!'
+					else title.innerText = '🏆 Черные победили!'
+					document.getElementById('gameover-modal').classList.remove('hidden')
+				}, 300)
+				return
+			}
+
+			state.turnNumber[state.turn]++
+			state.turn = state.turn === 'white' ? 'black' : 'white'
+			updateUI()
+			draw()
+
+			checkTurnPassOrBot()
+		}
+
+		function checkWinner() {
+			let whiteSurrounded = false
+			let blackSurrounded = false
+
+			for (let [k, stack] of state.board.entries()) {
+				for (let p of stack) {
+					if (p.type === 'Q') {
+						const pos = parseKey(k)
+						const surrounded = getNeighbors(pos.q, pos.r).every(n => isOccupied(n.q, n.r))
+						if (surrounded) {
+							if (p.color === 'white') whiteSurrounded = true
+							if (p.color === 'black') blackSurrounded = true
+						}
+					}
+				}
+			}
+
+			if (whiteSurrounded && blackSurrounded) return 'draw'
+			if (whiteSurrounded) return 'black'
+			if (blackSurrounded) return 'white'
+			return null
+		}
+
+		// Проверка: есть ли вообще легальные ходы у текущего игрока (в Hive если ходов нет - авто-пас)
+		function getAllLegalActions(color) {
+			const actions = []
+			const mustPlaceQueen = (state.turnNumber[color] === 4 && !state.queenPlaced[color])
+
+			// 1. Выставление из руки
+			const placements = getPlacementMoves(color)
+			if (placements.length > 0) {
+				for (let [type, count] of Object.entries(state.hands[color])) {
+					if (count <= 0) continue
+					if (mustPlaceQueen && type !== 'Q') continue
+					for (let pos of placements) {
+						actions.push({ kind: 'place', type, to: pos })
+					}
+				}
+			}
+
+			if (mustPlaceQueen) return actions // На 4-м ходу без королевы двигать ничего нельзя
+
+			// 2. Движение по доске и способность Мокрицы
+			if (state.queenPlaced[color]) {
+				for (let [k, stack] of state.board.entries()) {
+					if (stack.length === 0) continue
+					const top = stack[stack.length - 1]
+					if (top.color !== color) continue
+					const pos = parseKey(k)
+
+					// Обычные ходы
+					const savedTurn = state.turn
+					state.turn = color
+					const moves = getValidMovesForHex(pos.q, pos.r)
+					for (let m of moves) {
+						actions.push({ kind: 'move', from: pos, to: m })
+					}
+
+					// Способность Мокрицы
+					if (canUsePillbugAbility(pos.q, pos.r)) {
+						const { targets, drops } = getPillbugTargetsAndDrops(pos.q, pos.r)
+						for (let t of targets) {
+							for (let d of drops) {
+								actions.push({ kind: 'pillbug', source: pos, from: t, to: d })
+							}
+						}
+					}
+					state.turn = savedTurn
+				}
+			}
+
+			return actions
+		}
+
+		function isBotTurn() {
+			if (state.gameOver) return false
+			return (state.mode === 'bot_black' && state.turn === 'black') ||
+				(state.mode === 'bot_white' && state.turn === 'white')
+		}
+
+		function checkTurnPassOrBot() {
+			if (state.gameOver) return
+
+			const actions = getAllLegalActions(state.turn)
+			if (actions.length === 0) {
+				const statusEl = document.getElementById('status-text')
+				statusEl.innerText = `У ${state.turn === 'white' ? 'Белых' : 'Черных'} нет ходов! Пропуск хода...`
+				setTimeout(() => {
+					state.turn = state.turn === 'white' ? 'black' : 'white'
+					updateUI()
+					checkTurnPassOrBot()
+				}, 1500)
+				return
+			}
+
+			if (isBotTurn()) {
+				setTimeout(() => makeBotMove(actions), 500)
+			}
+		}
+
+		/**
+		 * ИСКУССТВЕННЫЙ ИНТЕЛЛЕКТ (БОТ)
+		 */
+		function findQueenPos(color) {
+			for (let [k, stack] of state.board.entries()) {
+				if (stack.some(p => p.type === 'Q' && p.color === color)) return parseKey(k)
+			}
+			return null
+		}
+
+		function countNeighborsOccupied(pos) {
+			if (!pos) return 0
+			return getNeighbors(pos.q, pos.r).filter(n => isOccupied(n.q, n.r)).length
+		}
+
+		function makeBotMove(actions) {
+			if (state.gameOver || actions.length === 0) return
+
+			const botColor = state.turn
+			const enemyColor = botColor === 'white' ? 'black' : 'white'
+
+			let bestScore = -Infinity
+			let bestActions = []
+
+			const enemyQBefore = findQueenPos(enemyColor)
+			const myQBefore = findQueenPos(botColor)
+			const enemyDangerBefore = countNeighborsOccupied(enemyQBefore)
+			const myDangerBefore = countNeighborsOccupied(myQBefore)
+
+			// Оцениваем каждое возможное действие
+			for (let act of actions) {
+				let score = Math.random() * 4 // Легкая случайность для разнообразия
+
+				// Предпочитаем выставить Королеву на 2 или 3 ходу
+				if (act.kind === 'place') {
+					if (act.type === 'Q' && state.turnNumber[botColor] >= 2) score += 25
+					if (act.type === 'Q' && state.turnNumber[botColor] === 1) score -= 15
+					if (act.type === 'A' || act.type === 'L' || act.type === 'B') score += 8 // Сильные фигуры в игру
+				}
+
+				// Быстрая симуляция на доске для оценки окружения Королев
+				const simFrom = act.kind === 'place' ? null : act.from
+				const simTo = act.to
+				let removedPiece = null
+
+				if (simFrom) {
+					const fk = key(simFrom.q, simFrom.r)
+					const st = state.board.get(fk)
+					removedPiece = st.pop()
+					if (st.length === 0) state.board.delete(fk)
+				} else {
+					removedPiece = { color: botColor, type: act.type }
+				}
+
+				const tk = key(simTo.q, simTo.r)
+				if (!state.board.has(tk)) state.board.set(tk, [])
+				state.board.get(tk).push(removedPiece)
+
+				// Оценка позиции после хода
+				const enemyQAfter = findQueenPos(enemyColor)
+				const myQAfter = findQueenPos(botColor)
+				const enemyDangerAfter = countNeighborsOccupied(enemyQAfter)
+				const myDangerAfter = countNeighborsOccupied(myQAfter)
+
+				// Победный ход!
+				if (enemyDangerAfter === 6 && myDangerAfter < 6) score += 10000
+				// Самоубийственный ход
+				if (myDangerAfter === 6) score -= 10000
+
+				// Атака на вражескую Королеву
+				score += (enemyDangerAfter - enemyDangerBefore) * 45
+				// Защита своей Королевы (спасение Мокрицей или увод)
+				score -= (myDangerAfter - myDangerBefore) * 50
+
+				// Жук залез на вражескую Королеву - отлично!
+				if (enemyQAfter && simTo.q === enemyQAfter.q && simTo.r === enemyQAfter.r && getHeight(simTo.q, simTo.r) > 1) {
+					score += 40
+				}
+
+				// Мокрица вытащила свою Королеву из окружения!
+				if (act.kind === 'pillbug' && removedPiece.type === 'Q' && removedPiece.color === botColor && myDangerAfter < myDangerBefore) {
+					score += 90
+				}
+
+				// Откат симуляции
+				const stTo = state.board.get(tk)
+				stTo.pop()
+				if (stTo.length === 0) state.board.delete(tk)
+
+				if (simFrom) {
+					const fk = key(simFrom.q, simFrom.r)
+					if (!state.board.has(fk)) state.board.set(fk, [])
+					state.board.get(fk).push(removedPiece)
+				}
+
+				if (score > bestScore) {
+					bestScore = score
+					bestActions = [act]
+				} else if (Math.abs(score - bestScore) < 1) {
+					bestActions.push(act)
+				}
+			}
+
+			const chosen = bestActions[Math.floor(Math.random() * bestActions.length)]
+
+			if (chosen.kind === 'place') {
+				executePlacePiece(botColor, chosen.type, chosen.to.q, chosen.to.r)
+			} else if (chosen.kind === 'move' || chosen.kind === 'pillbug') {
+				executeMovePiece(chosen.from.q, chosen.from.r, chosen.to.q, chosen.to.r)
+			}
+		}
+
+		/**
+		 * ОБНОВЛЕНИЕ ИНТЕРФЕЙСА (РУКИ И СТАТУС)
+		 */
+		function updateUI() {
+			renderHand('white', 'white-hand')
+			renderHand('black', 'black-hand')
+
+			document.getElementById('white-title').className = 'player-title' + (state.turn === 'white' ? ' active-turn' : '')
+			document.getElementById('black-title').className = 'player-title' + (state.turn === 'black' ? ' active-turn' : '')
+
+			const statusEl = document.getElementById('status-text')
+			if (state.gameOver) {
+				statusEl.innerText = 'Игра окончена'
+				return
+			}
+
+			const turnName = state.turn === 'white' ? 'Белых' : 'Черных'
+			const mustQueen = (state.turnNumber[state.turn] === 4 && !state.queenPlaced[state.turn])
+
+			if (isBotTurn()) {
+				statusEl.innerText = `🤖 Бот (${turnName}) думает...`
+			} else if (state.pillbugMode) {
+				statusEl.innerText = state.pillbugTarget ? 'Выберите клетку, куда сбросить фишку' : 'Выберите соседнюю фишку для захвата'
+			} else if (mustQueen) {
+				statusEl.innerText = `Ход ${turnName} (Обязательно выставьте Королеву!)`
+			} else {
+				statusEl.innerText = `Ход ${turnName} (Ход №${state.turnNumber[state.turn]})`
+			}
+		}
+
+		function renderHand(color, containerId) {
+			const container = document.getElementById(containerId)
+			container.innerHTML = ''
+
+			const isCurrentTurn = (state.turn === color) && !isBotTurn() && !state.gameOver
+			const mustPlaceQueen = (state.turnNumber[color] === 4 && !state.queenPlaced[color])
+
+			for (let [type, count] of Object.entries(state.hands[color])) {
+				const info = PIECES[type]
+				const card = document.createElement('div')
+				card.className = 'piece-card'
+
+				const isDisabled = count === 0 || !isCurrentTurn || (mustPlaceQueen && type !== 'Q')
+				if (isDisabled) card.classList.add('disabled')
+				if (isCurrentTurn && state.selectedHandPiece === type) card.classList.add('selected')
+
+				card.innerHTML = `
+            <div class="piece-icon ${color}-icon" style="border-color: ${info.color}">${info.icon}</div>
+            <div class="piece-info">
+                <div class="piece-name">${info.name}</div>
+            </div>
+            <div class="piece-count">×${count}</div>
+        `
+
+				card.onclick = () => {
+					if (isDisabled) return
+					clearSelection()
+					state.selectedHandPiece = type
+					state.validMoves = getPlacementMoves(color)
+					updateUI()
+					draw()
+				}
+
+				container.appendChild(card)
+			}
+		}
+
+		function togglePillbugMode() {
+			if (!state.selectedBoardHex) return
+			const { q, r } = state.selectedBoardHex
+
+			if (state.pillbugMode) {
+				// Возврат в обычный режим выбора этой фишки
+				state.pillbugMode = false
+				state.pillbugTarget = null
+				state.validMoves = getValidMovesForHex(q, r)
+				document.getElementById('pillbug-btn').innerText = 'Способность Мокрицы'
+			} else {
+				state.pillbugMode = true
+				state.pillbugSource = { q, r }
+				state.pillbugTarget = null
+				state.validMoves = []
+				const { targets, drops } = getPillbugTargetsAndDrops(q, r)
+				state.validPillbugTargets = targets
+				state.validPillbugDrops = drops
+				document.getElementById('pillbug-btn').innerText = 'Отмена способности'
+			}
+			updateUI()
+			draw()
+		}
+
+		/**
+		 * ОБРАБОТКА МЫШИ И КЛИКОВ НА КАНВАСЕ
+		 */
+		canvas.addEventListener('mousedown', (e) => {
+			isDragging = true
+			hasDragged = false
+			dragStart = { x: e.clientX - cam.x, y: e.clientY - cam.y }
+		})
+
+		window.addEventListener('mousemove', (e) => {
+			if (!isDragging) return
+			const dx = (e.clientX - dragStart.x) - cam.x
+			const dy = (e.clientY - dragStart.y) - cam.y
+			if (Math.abs(dx) > 4 || Math.abs(dy) > 4) hasDragged = true
+			cam.x = e.clientX - dragStart.x
+			cam.y = e.clientY - dragStart.y
+			draw()
+		})
+
+		window.addEventListener('mouseup', () => { isDragging = false })
+
+		canvas.addEventListener('wheel', (e) => {
+			e.preventDefault()
+			const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9
+			cam.zoom = Math.max(0.4, Math.min(2.5, cam.zoom * zoomFactor))
+			draw()
+		}, { passive: false })
+
+		canvas.addEventListener('click', (e) => {
+			if (hasDragged || state.gameOver || isBotTurn()) return
+
+			const rect = canvas.getBoundingClientRect()
+			const hex = pixelToHex(e.clientX - rect.left, e.clientY - rect.top)
+
+			// 1. Режим способности Мокрицы
+			if (state.pillbugMode) {
+				if (!state.pillbugTarget) {
+					// Выбираем кого схватить
+					if (state.validPillbugTargets.some(t => t.q === hex.q && t.r === hex.r)) {
+						state.pillbugTarget = hex
+						updateUI()
+						draw()
+						return
+					}
+				} else {
+					// Выбираем куда сбросить
+					if (state.validPillbugDrops.some(d => d.q === hex.q && d.r === hex.r)) {
+						executeMovePiece(state.pillbugTarget.q, state.pillbugTarget.r, hex.q, hex.r)
+						return
+					}
+				}
+			}
+
+			// 2. Клик по подсвеченному валидному ходу (выставление или движение)
+			if (state.validMoves.some(m => m.q === hex.q && m.r === hex.r)) {
+				if (state.selectedHandPiece) {
+					executePlacePiece(state.turn, state.selectedHandPiece, hex.q, hex.r)
+					return
+				} else if (state.selectedBoardHex) {
+					executeMovePiece(state.selectedBoardHex.q, state.selectedBoardHex.r, hex.q, hex.r)
+					return
+				}
+			}
+
+			// 3. Выбор своей фишки на доске
+			const top = getTopPiece(hex.q, hex.r)
+			const mustPlaceQueen = (state.turnNumber[state.turn] === 4 && !state.queenPlaced[state.turn])
+
+			if (top && top.color === state.turn && !mustPlaceQueen) {
+				clearSelection()
+				state.selectedBoardHex = hex
+				state.validMoves = getValidMovesForHex(hex.q, hex.r)
+
+				// Показать кнопку способности Мокрицы, если доступна
+				if (canUsePillbugAbility(hex.q, hex.r)) {
+					document.getElementById('ability-panel').style.display = 'flex'
+					document.getElementById('pillbug-btn').innerText = 'Способность Мокрицы'
+				}
+
+				updateUI()
+				draw()
+			} else {
+				clearSelection()
+				updateUI()
+				draw()
+			}
+		})
+
+		/**
+		 * ОТРИСОВКА НА CANVAS
+		 */
+		function drawHexPath(cx, cy, radius) {
+			ctx.beginPath()
+			for (let i = 0; i < 6; i++) {
+				const angle = (Math.PI / 180) * (60 * i - 30)
+				const hx = cx + radius * Math.cos(angle)
+				const hy = cy + radius * Math.sin(angle)
+				if (i === 0) ctx.moveTo(hx, hy)
+				else ctx.lineTo(hx, hy)
+			}
+			ctx.closePath()
+		}
+
+		function drawPieceHex(cx, cy, radius, piece, stackCount, isSelected, isStunned) {
+			const pInfo = PIECES[piece.type]
+
+			// Тень
+			ctx.save()
+			drawHexPath(cx + 2, cy + 4, radius)
+			ctx.fillStyle = 'rgba(0,0,0,0.45)'
+			ctx.fill()
+			ctx.restore()
+
+			// Основа фишки
+			drawHexPath(cx, cy, radius)
+			ctx.fillStyle = piece.color === 'white' ? '#fdfbf7' : '#222222'
+			ctx.fill()
+
+			// Цветная окантовка типа насекомого
+			ctx.lineWidth = (isSelected ? 4.5 : 2.5) * cam.zoom
+			ctx.strokeStyle = isSelected ? '#f1c40f' : pInfo.color
+			ctx.stroke()
+
+			// Иконка насекомого
+			ctx.font = `${Math.round(radius * 0.85)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`
+			ctx.textAlign = 'center'
+			ctx.textBaseline = 'middle'
+			ctx.fillText(pInfo.icon, cx, cy + 2 * cam.zoom)
+
+			// Индикатор стопки (если под Жуком или Москитом есть фишки)
+			if (stackCount > 1) {
+				const badgeR = radius * 0.28
+				const bx = cx + radius * 0.52
+				const by = cy - radius * 0.52
+				ctx.beginPath()
+				ctx.arc(bx, by, badgeR, 0, Math.PI * 2)
+				ctx.fillStyle = '#e74c3c'
+				ctx.fill()
+				ctx.lineWidth = 1.5
+				ctx.strokeStyle = '#fff'
+				ctx.stroke()
+
+				ctx.fillStyle = '#fff'
+				ctx.font = `bold ${Math.round(badgeR * 1.3)}px sans-serif`
+				ctx.fillText(stackCount, bx, by + 1)
+			}
+
+			// Индикатор оглушения (последняя сходившая фишка) в Version 3
+			if (isStunned && state.version === 3) {
+				const bx = cx - radius * 0.52
+				const by = cy - radius * 0.52
+				ctx.font = `${Math.round(radius * 0.35)}px sans-serif`
+				ctx.fillText('💤', bx, by)
+			}
+		}
+
+		function draw() {
+			ctx.clearRect(0, 0, canvas.width, canvas.height)
+			const radius = (cam.hexSize - 2) * cam.zoom
+
+			// 1. Отрисовка всех фишек на доске
+			for (let [k, stack] of state.board.entries()) {
+				if (stack.length === 0) continue
+				const { q, r } = parseKey(k)
+				const { x, y } = hexToPixel(q, r)
+				const top = stack[stack.length - 1]
+
+				const isSelected = state.selectedBoardHex && state.selectedBoardHex.q === q && state.selectedBoardHex.r === r
+				const isStunned = (state.lastMovedPiece === top)
+
+				// Эффект высоты для стопок
+				if (stack.length > 1) {
+					const under = stack[stack.length - 2]
+					drawHexPath(x - 3 * cam.zoom, y + 4 * cam.zoom, radius)
+					ctx.fillStyle = under.color === 'white' ? '#dcdde1' : '#111'
+					ctx.fill()
+					ctx.strokeStyle = '#7f8c8d'
+					ctx.lineWidth = 1
+					ctx.stroke()
+				}
+
+				drawPieceHex(x, y, radius, top, stack.length, isSelected, isStunned)
+			}
+
+			// 2. Отрисовка доступных ходов (зеленые гексы)
+			for (let m of state.validMoves) {
+				const { x, y } = hexToPixel(m.q, m.r)
+				drawHexPath(x, y, radius * 0.85)
+				ctx.fillStyle = 'rgba(46, 204, 113, 0.45)'
+				ctx.fill()
+				ctx.lineWidth = 2 * cam.zoom
+				ctx.strokeStyle = '#2ecc71'
+				ctx.stroke()
+			}
+
+			// 3. Отрисовка целей для способности Мокрицы (фиолетовая подсветка)
+			if (state.pillbugMode) {
+				if (!state.pillbugTarget) {
+					for (let t of state.validPillbugTargets) {
+						const { x, y } = hexToPixel(t.q, t.r)
+						drawHexPath(x, y, radius * 1.02)
+						ctx.lineWidth = 4 * cam.zoom
+						ctx.strokeStyle = '#9b59b6'
+						ctx.stroke()
+						ctx.fillStyle = 'rgba(155, 89, 182, 0.35)'
+						ctx.fill()
+					}
+				} else {
+					// Подсветить схваченную фишку
+					const tPos = hexToPixel(state.pillbugTarget.q, state.pillbugTarget.r)
+					drawHexPath(tPos.x, tPos.y, radius * 1.02)
+					ctx.lineWidth = 4 * cam.zoom
+					ctx.strokeStyle = '#e056fd'
+					ctx.stroke()
+
+					// Подсветить места сброса
+					for (let d of state.validPillbugDrops) {
+						const { x, y } = hexToPixel(d.q, d.r)
+						drawHexPath(x, y, radius * 0.85)
+						ctx.fillStyle = 'rgba(155, 89, 182, 0.55)'
+						ctx.fill()
+						ctx.lineWidth = 2.5 * cam.zoom
+						ctx.strokeStyle = '#e056fd'
+						ctx.stroke()
+					}
+				}
+			}
+		}
+
+		// Первичный запуск
+		resizeCanvas();
+	</script>
+</body>
+
+</html>
